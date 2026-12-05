@@ -41,6 +41,8 @@ public class MainActivity extends Activity {
     private Spinner spLang;
     private SeekBar sbChunk;
     private SeekBar sbSize;
+    private SeekBar sbLines;
+    private TextView tvLines;
     private TextView tvChunk;
     private TextView tvSize;
     private Switch swOrig;
@@ -131,6 +133,14 @@ public class MainActivity extends Activity {
         card.addView(sbSize);
         tvSize.setText("4. ขนาดตัวอักษร: " + prefs.textSize());
 
+        tvLines = label(card, "");
+        sbLines = new SeekBar(this);
+        sbLines.setMax(7);                       // 1..8 บรรทัด
+        sbLines.setProgress(prefs.historyLines() - 1);
+        sbLines.setOnSeekBarChangeListener(simpleListener(this::updateLinesLabel));
+        card.addView(sbLines);
+        updateLinesLabel();
+
         tvChunk = label(card, "");
         sbChunk = new SeekBar(this);
         sbChunk.setMax(6);                       // 2..8 วินาที
@@ -156,7 +166,8 @@ public class MainActivity extends Activity {
                 + "1) ใส่คีย์ แล้วกด \"เริ่มแปล\"\n"
                 + "2) อนุญาตสิทธิ์ที่ระบบถาม (แสดงทับแอปอื่น, ไมค์, บันทึกหน้าจอ)\n"
                 + "3) เปิด YouTube / TikTok / เกม ได้เลย ซับจะลอยขึ้นมา\n"
-                + "4) ลากกรอบซับไปวางตรงไหนก็ได้ กด ✕ เพื่อปิด\n\n"
+                + "4) ลากแถบบนของกรอบซับเพื่อย้าย กด ✕ เพื่อปิด\n"
+                + "5) ประโยคเก่าจะเก็บไว้ เลื่อนขึ้นในกรอบเพื่ออ่านย้อนหลัง กด \"ล้าง\" เมื่อเปลี่ยนคลิป\n\n"
                 + "หมายเหตุ\n"
                 + "• ซับจะช้ากว่าเสียงประมาณ 3–6 วินาที\n"
                 + "• บางแอป (เช่น Netflix) ห้ามดักเสียง จะไม่มีซับขึ้น\n"
@@ -168,8 +179,13 @@ public class MainActivity extends Activity {
         return scroll;
     }
 
+    private void updateLinesLabel() {
+        tvLines.setText("5. ความสูงกรอบซับ: เห็นย้อนหลัง " + (sbLines.getProgress() + 1)
+                + " ประโยค (เลื่อนขึ้นอ่านของเก่าได้)");
+    }
+
     private void updateChunkLabel() {
-        tvChunk.setText("5. ส่งเสียงไปแปลทุก: " + (sbChunk.getProgress() + 2)
+        tvChunk.setText("6. ส่งเสียงไปแปลทุก: " + (sbChunk.getProgress() + 2)
                 + " วินาที (น้อย = เร็ว แต่ใช้โควตาเยอะ)");
     }
 
@@ -236,7 +252,7 @@ public class MainActivity extends Activity {
     private void saveSettings() {
         prefs.save(etKey.getText().toString(), etModel.getText().toString(),
                 spLang.getSelectedItemPosition(), sbChunk.getProgress() + 2,
-                sbSize.getProgress() + 12, swOrig.isChecked());
+                sbSize.getProgress() + 12, swOrig.isChecked(), sbLines.getProgress() + 1);
     }
 
     private void onStartStop() {

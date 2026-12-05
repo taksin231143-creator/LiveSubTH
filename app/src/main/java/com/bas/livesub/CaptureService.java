@@ -29,6 +29,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
@@ -57,14 +58,17 @@ public class CaptureService extends Service {
 
     private WindowManager wm;
     private LinearLayout overlay;
-    private TextView tvMain;
-    private TextView tvOrig;
+    private ScrollView scroll;
+    private LinearLayout history;
+    private TextView tvHint;
+    private TextView tvStatus;
+    private TextView tvNew;
+    private long statusId = 0;
     private WindowManager.LayoutParams lp;
 
     private Prefs prefs;
     private GeminiClient client;
     private String lastText = "";
-    private long lastShownAt = 0;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -113,7 +117,7 @@ public class CaptureService extends Service {
 
         showOverlay();
         if (!startCapture()) {
-            setSubtitle("เริ่มดักเสียงไม่ได้ ลองปิดแล้วเปิดใหม่", "");
+            showStatus("เริ่มดักเสียงไม่ได้ ลองปิดแล้วเปิดใหม่");
         }
         return START_NOT_STICKY;
     }
@@ -237,30 +241,101 @@ public class CaptureService extends Service {
         GeminiClient.Result r = client.translate(wav, lastText);
         if (!running) return;
         if (r.error != null) {
-            setSubtitle("⚠ " + r.error, "");
+            showStatus("⚠ " + r.error);
             return;
         }
         if (r.translation.isEmpty()) return;
         lastText = r.translation;
-        setSubtitle(r.translation, prefs.showOriginal() ? r.original : "");
+        addLine(r.translation, prefs.showOriginal() ? r.original : "");
     }
 
-    private void setSubtitle(String main, String orig) {
-        this.main.post(() -> {
-            if (tvMain == null) return;
-            tvMain.setText(main);
-            tvOrig.setText(orig);
-            tvOrig.setVisibility(orig.isEmpty() ? View.GONE : View.VISIBLE);
-            lastShownAt = System.currentTimeMillis();
-            final long shown = lastShownAt;
-            // ซับหายเองถ้าไม่มีเสียงพูดต่อ 8 วินาที
-            this.main.postDelayed(() -> {
-                if (tvMain != null && lastShownAt == shown) {
-                    tvMain.setText("…");
-                    tvOrig.setVisibility(View.GONE);
-                }
-            }, 8000);
+    /** แสดงข้อความสถานะ/ข้อผิดพลาดชั่วคราว (ไม่เก็บลงประวัติ) */
+    private void showStatus(String msg) {
+        main.post(() -> {
+            if (tvStatus == null) return;
+            tvStatus.setText(msg);
+            tvStatus.setVisibility(View.VISIBLE);
+            final long id = ++statusId;
+            main.postDelayed(() -> {
+                if (tvStatus != null && statusId == id) tvStatus.setVisibility(View.GONE);
+            }, 7000);
         });
+    }
+
+    /** เพิ่มซับบรรทัดใหม่ต่อท้าย เก็บของเก่าไว้ให้เลื่อนย้อนอ่านได้ */
+    private void addLine(String translation, String orig) {
+        main.post(() -> {
+            if (history == null) return;
+            if (tvHint != null) {
+                history.removeView(tvHint);
+                tvHint = null;
+            }
+            // ทำให้บรรทัดก่อนหน้าจางลง
+            for (int i = 0; i < history.getChildCount(); i++) {
+                View v = history.getChildAt(i);
+                if (v.getTag() != null) ((TextView) v).setTextColor(Color.argb(215, 255, 255, 255));
+            }
+
+            boolean nearBottom = isNearBottom();
+
+            if (!orig.isEmpty()) {
+                TextView o = new TextView(this);
+                o.setText(orig);
+                o.setTextColor(Color.argb(170, 210, 210, 210));
+                o.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(11, prefs.textSize() - 5));
+                o.setPadding(0, dp(6), 0, 0);
+                history.addView(o);
+            }
+            TextView t = new TextView(this);
+            t.setTag("tr");
+            t.setText(translation);
+            t.setTextColor(Color.rgb(255, 235, 59));
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, prefs.textSize());
+            t.setShadowLayer(4, 0, 0, Color.BLACK);
+            t.setPadding(0, orig.isEmpty() ? dp(6) : 0, 0, 0);
+            history.addView(t);
+
+            // เก็บไว้ไม่เกิน 60 บรรทัด
+            while (history.getChildCount() > 60) history.removeViewAt(0);
+
+            // ถ้าผู้ใช้กำลังเลื่อนขึ้นไปอ่านของเก่า จะไม่ดึงกลับลงมา
+            if (nearBottom) {
+                scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+            } else if (tvNew != null) {
+                tvNew.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+
+    private boolean isNearBottom() {
+        if (scroll == null || history == null) return true;
+        int bottom = history.getHeight() - scroll.getHeight() - scroll.getScrollY();
+        return bottom < dp(40);
+    }
+
+    private void clearHistory() {
+        if (history == null) return;
+        history.removeAllViews();
+        tvHint = makeHint("ล้างแล้ว รอคำพูดถัดไป…");
+        history.addView(tvHint);
+        lastText = "";
+    }
+
+    private TextView makeHint(String s) {
+        TextView h = new TextView(this);
+        h.setText(s);
+        h.setTextColor(Color.argb(180, 255, 255, 255));
+        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(12, prefs.textSize() - 3));
+        return h;
+    }
+
+    private TextView barButton(String text) {
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setPadding(dp(10), dp(4), dp(10), dp(4));
+        return b;
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -271,41 +346,65 @@ public class CaptureService extends Service {
         overlay = new LinearLayout(this);
         overlay.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(10);
-        overlay.setPadding(pad, dp(6), pad, dp(8));
+        overlay.setPadding(pad, dp(4), pad, dp(8));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.argb(190, 0, 0, 0));
         bg.setCornerRadius(dp(12));
         overlay.setBackground(bg);
 
-        // แถบบน: จับลาก + ปุ่มปิด
+        // แถบบน: จับลาก + ปุ่มล้าง + ปุ่มปิด
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         TextView handle = new TextView(this);
-        handle.setText("⠿ ลากเพื่อย้าย");
+        handle.setText("⠿ ลากตรงนี้เพื่อย้าย");
         handle.setTextColor(Color.argb(150, 255, 255, 255));
         handle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        handle.setPadding(0, dp(6), 0, dp(6));
         bar.addView(handle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView close = new TextView(this);
-        close.setText("  ✕  ");
-        close.setTextColor(Color.WHITE);
+        tvNew = barButton("↓ ล่าสุด");
+        tvNew.setTextColor(Color.rgb(255, 235, 59));
+        tvNew.setVisibility(View.GONE);
+        tvNew.setOnClickListener(v -> {
+            scroll.fullScroll(View.FOCUS_DOWN);
+            tvNew.setVisibility(View.GONE);
+        });
+        bar.addView(tvNew);
+        TextView clear = barButton("ล้าง");
+        clear.setOnClickListener(v -> clearHistory());
+        bar.addView(clear);
+        TextView close = barButton("✕");
         close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         close.setOnClickListener(v -> stopSelf());
         bar.addView(close);
         overlay.addView(bar);
 
-        tvOrig = new TextView(this);
-        tvOrig.setTextColor(Color.argb(200, 220, 220, 220));
-        tvOrig.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(11, prefs.textSize() - 5));
-        tvOrig.setVisibility(View.GONE);
-        overlay.addView(tvOrig);
+        tvStatus = new TextView(this);
+        tvStatus.setTextColor(Color.rgb(252, 165, 165));
+        tvStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tvStatus.setVisibility(View.GONE);
+        overlay.addView(tvStatus);
 
-        tvMain = new TextView(this);
-        tvMain.setTextColor(Color.rgb(255, 235, 59));
-        tvMain.setTextSize(TypedValue.COMPLEX_UNIT_SP, prefs.textSize());
-        tvMain.setShadowLayer(4, 0, 0, Color.BLACK);
-        tvMain.setText("กำลังฟังเสียง… เปิดคลิปหรือเกมได้เลย");
-        overlay.addView(tvMain);
+        // กล่องประวัติซับ เลื่อนขึ้นลงได้ สูงไม่เกินจำนวนบรรทัดที่ตั้งไว้
+        float lineSp = prefs.textSize() * 1.45f + (prefs.showOriginal() ? prefs.textSize() * 0.9f : 0);
+        final int maxH = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+                lineSp * prefs.historyLines(), dm) + dp(8);
+        scroll = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int w, int h) {
+                super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST));
+            }
+        };
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            if (tvNew != null && isNearBottom()) tvNew.setVisibility(View.GONE);
+        });
+        history = new LinearLayout(this);
+        history.setOrientation(LinearLayout.VERTICAL);
+        tvHint = makeHint("กำลังฟังเสียง… เปิดคลิปหรือเกมได้เลย");
+        history.addView(tvHint);
+        scroll.addView(history);
+        overlay.addView(scroll);
 
         lp = new WindowManager.LayoutParams(
                 (int) (dm.widthPixels * 0.94),
@@ -315,9 +414,9 @@ public class CaptureService extends Service {
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        lp.y = (int) (dm.heightPixels * 0.62);
+        lp.y = (int) (dm.heightPixels * 0.55);
 
-        overlay.setOnTouchListener(new View.OnTouchListener() {
+        handle.setOnTouchListener(new View.OnTouchListener() {
             float startY;
             float startX;
             int origY;
@@ -350,7 +449,8 @@ public class CaptureService extends Service {
             wm.addView(overlay, lp);
         } catch (Exception e) {
             overlay = null;
-            tvMain = null;
+            history = null;
+            tvStatus = null;
         }
     }
 
@@ -392,7 +492,8 @@ public class CaptureService extends Service {
             }
         }
         overlay = null;
-        tvMain = null;
+        history = null;
+        tvStatus = null;
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }

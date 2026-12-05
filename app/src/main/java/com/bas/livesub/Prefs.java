@@ -21,8 +21,9 @@ public final class Prefs {
     public int chunkSec() { return sp.getInt("chunk", 4); }
     public int textSize() { return sp.getInt("size", 18); }
     public boolean showOriginal() { return sp.getBoolean("orig", false); }
+    public int historyLines() { return sp.getInt("lines", 3); }
 
-    public void save(String key, String model, int lang, int chunk, int size, boolean orig) {
+    public void save(String key, String model, int lang, int chunk, int size, boolean orig, int lines) {
         sp.edit()
                 .putString("key", key.trim())
                 .putString("model", model.trim().isEmpty() ? MODELS[0] : model.trim())
@@ -30,6 +31,7 @@ public final class Prefs {
                 .putInt("chunk", chunk)
                 .putInt("size", size)
                 .putBoolean("orig", orig)
+                .putInt("lines", lines)
                 .apply();
     }
 }
