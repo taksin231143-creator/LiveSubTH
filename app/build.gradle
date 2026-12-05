@@ -10,8 +10,8 @@ android {
         applicationId 'com.bas.livesub'
         minSdk 29
         targetSdk 34
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
     }
 
     signingConfigs {
@@ -39,4 +39,12 @@ android {
         checkReleaseBuilds false
         abortOnError false
     }
+}
+
+dependencies {
+    // ฟังเสียงออฟไลน์
+    implementation 'com.alphacephei:vosk-android:0.3.47@aar'
+    implementation 'net.java.dev.jna:jna:5.13.0@aar'
+    // แปลภาษาออฟไลน์ของ Google
+    implementation 'com.google.mlkit:translate:17.0.3'
 }

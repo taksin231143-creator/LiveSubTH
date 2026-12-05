@@ -39,6 +39,10 @@ public class MainActivity extends Activity {
     private EditText etKey;
     private EditText etModel;
     private Spinner spLang;
+    private Spinner spMode;
+    private Spinner spSrc;
+    private LinearLayout geminiBox;
+    private LinearLayout srcBox;
     private SeekBar sbChunk;
     private SeekBar sbSize;
     private SeekBar sbLines;
@@ -97,19 +101,59 @@ public class MainActivity extends Activity {
 
         LinearLayout card = card(root);
 
-        label(card, "1. Gemini API Key (ฟรี)");
+        label(card, "โหมดการแปล");
+        spMode = new Spinner(this);
+        spMode.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, Prefs.MODE_NAMES));
+        spMode.setSelection(prefs.mode());
+        card.addView(spMode);
+        TextView modeHint = new TextView(this);
+        modeHint.setText("• Gemini: ฟังและแปลด้วย AI แม่นสุด แต่ใช้โควตาฟรีวันละ ~500 ครั้ง\n"
+                + "• Google แปลภาษา: ฟังเสียงในเครื่อง แล้วแปลด้วย Google ไม่จำกัด\n"
+                + "• ออฟไลน์: ไม่ใช้เน็ตเลย แต่แปลไม่แม่นเท่า (ครั้งแรกต้องโหลดโมเดล ~70–110MB)");
+        modeHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        modeHint.setTextColor(Color.GRAY);
+        card.addView(modeHint);
+
+        // ภาษาในคลิป (เฉพาะโหมดฟังในเครื่อง)
+        srcBox = new LinearLayout(this);
+        srcBox.setOrientation(LinearLayout.VERTICAL);
+        label(srcBox, "ภาษาที่พูดในคลิป");
+        spSrc = new Spinner(this);
+        spSrc.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, Prefs.SRC_NAMES));
+        spSrc.setSelection(prefs.srcIndex());
+        srcBox.addView(spSrc);
+        card.addView(srcBox);
+
+        geminiBox = new LinearLayout(this);
+        geminiBox.setOrientation(LinearLayout.VERTICAL);
+        card.addView(geminiBox);
+
+        spMode.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                updateModeUi();
+            }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {
+            }
+        });
+
+        label(geminiBox, "1. Gemini API Key (ฟรี)");
         etKey = new EditText(this);
         etKey.setHint("วางคีย์ที่ขึ้นต้นด้วย AIza…");
         etKey.setSingleLine(true);
         etKey.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         etKey.setText(prefs.apiKey());
-        card.addView(etKey);
+        geminiBox.addView(etKey);
         Button getKey = new Button(this);
         getKey.setAllCaps(false);
         getKey.setText("ขอคีย์ฟรีที่ Google AI Studio");
         getKey.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW,
                 Uri.parse("https://aistudio.google.com/apikey"))));
-        card.addView(getKey);
+        geminiBox.addView(getKey);
 
         label(card, "2. แปลเป็นภาษา");
         spLang = new Spinner(this);
@@ -149,7 +193,7 @@ public class MainActivity extends Activity {
         card.addView(sbChunk);
         updateChunkLabel();
 
-        label(card, "ชื่อโมเดล (ไม่ต้องแก้ ถ้าใช้ได้อยู่)");
+        label(card, "ชื่อโมเดล Gemini (ไม่ต้องแก้ ถ้าใช้ได้อยู่)");
         etModel = new EditText(this);
         etModel.setSingleLine(true);
         etModel.setText(prefs.model());
@@ -167,7 +211,8 @@ public class MainActivity extends Activity {
                 + "2) อนุญาตสิทธิ์ที่ระบบถาม (แสดงทับแอปอื่น, ไมค์, บันทึกหน้าจอ)\n"
                 + "3) เปิด YouTube / TikTok / เกม ได้เลย ซับจะลอยขึ้นมา\n"
                 + "4) ลากแถบบนของกรอบซับเพื่อย้าย กด ✕ เพื่อปิด\n"
-                + "5) ประโยคเก่าจะเก็บไว้ เลื่อนขึ้นในกรอบเพื่ออ่านย้อนหลัง กด \"ล้าง\" เมื่อเปลี่ยนคลิป\n\n"
+                + "5) ประโยคเก่าจะเก็บไว้ เลื่อนขึ้นในกรอบเพื่ออ่านย้อนหลัง กด \"ล้าง\" เมื่อเปลี่ยนคลิป\n"
+                + "6) แตะที่ประโยคซับ จะเปิดประโยคนั้นในแอป Google แปลภาษา (ดูคำแปลละเอียด/ฟังเสียง)\n\n"
                 + "หมายเหตุ\n"
                 + "• ซับจะช้ากว่าเสียงประมาณ 3–6 วินาที\n"
                 + "• บางแอป (เช่น Netflix) ห้ามดักเสียง จะไม่มีซับขึ้น\n"
@@ -176,6 +221,7 @@ public class MainActivity extends Activity {
         tips.setLineSpacing(0, 1.2f);
         help.addView(tips);
 
+        updateModeUi();
         return scroll;
     }
 
@@ -185,7 +231,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateChunkLabel() {
-        tvChunk.setText("6. ส่งเสียงไปแปลทุก: " + (sbChunk.getProgress() + 2)
+        tvChunk.setText("6. ตัดประโยคทุก: " + (sbChunk.getProgress() + 2)
                 + " วินาที (น้อย = เร็ว แต่ใช้โควตาเยอะ)");
     }
 
@@ -249,10 +295,73 @@ public class MainActivity extends Activity {
 
     // ---------- การทำงาน ----------
 
+    private void updateModeUi() {
+        boolean gemini = spMode.getSelectedItemPosition() == Prefs.MODE_GEMINI;
+        geminiBox.setVisibility(gemini ? View.VISIBLE : View.GONE);
+        srcBox.setVisibility(gemini ? View.GONE : View.VISIBLE);
+    }
+
     private void saveSettings() {
-        prefs.save(etKey.getText().toString(), etModel.getText().toString(),
-                spLang.getSelectedItemPosition(), sbChunk.getProgress() + 2,
-                sbSize.getProgress() + 12, swOrig.isChecked(), sbLines.getProgress() + 1);
+        String model = etModel.getText().toString().trim();
+        prefs.edit()
+                .putString("key", etKey.getText().toString().trim())
+                .putString("model", model.isEmpty() ? Prefs.MODELS[0] : model)
+                .putInt("lang", spLang.getSelectedItemPosition())
+                .putInt("chunk", sbChunk.getProgress() + 2)
+                .putInt("size", sbSize.getProgress() + 12)
+                .putBoolean("orig", swOrig.isChecked())
+                .putInt("lines", sbLines.getProgress() + 1)
+                .putInt("mode", spMode.getSelectedItemPosition())
+                .putInt("src", spSrc.getSelectedItemPosition())
+                .apply();
+    }
+
+    /** โหลดโมเดลที่โหมดฟังในเครื่องต้องใช้ แล้วค่อยทำขั้นต่อไป */
+    private void ensureModels(Runnable next) {
+        final int mode = prefs.mode();
+        if (mode == Prefs.MODE_GEMINI) {
+            next.run();
+            return;
+        }
+        final int src = prefs.srcIndex();
+        final String sl = prefs.srcCode();
+        final String tl = prefs.targetCode();
+        final boolean needVosk = !ModelManager.hasModel(this, src);
+
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle("กำลังเตรียมโหมดฟังในเครื่อง")
+                .setMessage("กำลังตรวจสอบโมเดล…")
+                .setCancelable(false)
+                .create();
+        dlg.show();
+
+        new Thread(() -> {
+            try {
+                if (needVosk) {
+                    ModelManager.download(this, src, msg -> runOnUiThread(() -> dlg.setMessage(msg)));
+                }
+                if (!sl.equals(tl)) {
+                    runOnUiThread(() -> dlg.setMessage("กำลังโหลดตัวแปลออฟไลน์ของ Google\n(ครั้งแรกประมาณ 30MB)…"));
+                    try {
+                        Translators.prepareMlkit(sl, tl);
+                    } catch (Exception e) {
+                        // โหมด Google ใช้ตัวแปลออนไลน์ได้อยู่ ไม่ต้องหยุด
+                        if (mode == Prefs.MODE_OFFLINE) throw e;
+                    }
+                }
+                runOnUiThread(() -> {
+                    dlg.dismiss();
+                    next.run();
+                });
+            } catch (Exception e) {
+                if (needVosk) ModelManager.delete(this, src);
+                runOnUiThread(() -> {
+                    dlg.dismiss();
+                    Toast.makeText(this, "โหลดโมเดลไม่สำเร็จ ตรวจเน็ตแล้วลองใหม่\n(" + e.getMessage() + ")",
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "models").start();
     }
 
     private void onStartStop() {
@@ -262,7 +371,7 @@ public class MainActivity extends Activity {
             btnStart.postDelayed(this::refreshButton, 400);
             return;
         }
-        if (prefs.apiKey().isEmpty()) {
+        if (prefs.mode() == Prefs.MODE_GEMINI && prefs.apiKey().isEmpty()) {
             Toast.makeText(this, "ใส่ Gemini API Key ก่อนนะ", Toast.LENGTH_LONG).show();
             return;
         }
@@ -285,7 +394,7 @@ public class MainActivity extends Activity {
             requestPermissions(need.toArray(new String[0]), REQ_PERMS);
             return;
         }
-        askProjection();
+        ensureModels(this::askProjection);
     }
 
     private void askProjection() {
@@ -301,7 +410,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "ต้องอนุญาต \"ไมโครโฟน\" แอปถึงจะฟังเสียงคลิปได้", Toast.LENGTH_LONG).show();
             return;
         }
-        askProjection();
+        ensureModels(this::askProjection);
     }
 
     @Override

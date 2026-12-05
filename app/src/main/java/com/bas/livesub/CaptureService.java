@@ -63,6 +63,8 @@ public class CaptureService extends Service {
     private TextView tvHint;
     private TextView tvStatus;
     private TextView tvNew;
+    private TextView tvLive;
+    private long lastRequestAt = 0;
     private long statusId = 0;
     private WindowManager.LayoutParams lp;
 
@@ -180,7 +182,8 @@ public class CaptureService extends Service {
         }
 
         capturing = true;
-        captureThread = new Thread(this::captureLoop, "capture");
+        captureThread = new Thread(prefs.mode() == Prefs.MODE_GEMINI ? this::captureLoop : this::voskLoop,
+                "capture");
         captureThread.start();
         return true;
     }
@@ -238,6 +241,16 @@ public class CaptureService extends Service {
     }
 
     private void handleChunk(byte[] wav) {
+        // คุมจังหวะ: ไม่เกิน ~14 ครั้งต่อนาที จะได้ไม่ชนโควตาฟรี (15 RPM)
+        long wait = lastRequestAt + 4300 - System.currentTimeMillis();
+        if (wait > 0) {
+            try {
+                Thread.sleep(wait);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+        lastRequestAt = System.currentTimeMillis();
         GeminiClient.Result r = client.translate(wav, lastText);
         if (!running) return;
         if (r.error != null) {
@@ -246,7 +259,148 @@ public class CaptureService extends Service {
         }
         if (r.translation.isEmpty()) return;
         lastText = r.translation;
-        addLine(r.translation, prefs.showOriginal() ? r.original : "");
+        addLine(r.translation, r.original);
+    }
+
+    // ---------- โหมดฟังในเครื่อง (Vosk) + แปลด้วย Google ----------
+
+    private void voskLoop() {
+        final int src = prefs.srcIndex();
+        showLive("กำลังโหลดโมเดลฟังเสียง…");
+        org.vosk.Model model;
+        org.vosk.Recognizer rec;
+        try {
+            model = new org.vosk.Model(ModelManager.modelDir(this, src).getAbsolutePath());
+            rec = new org.vosk.Recognizer(model, SAMPLE_RATE);
+        } catch (Throwable e) {
+            showLive("");
+            showStatus("โหลดโมเดลฟังเสียงไม่ได้ ลองลบแล้วโหลดใหม่ในหน้าตั้งค่า");
+            return;
+        }
+        showLive("");
+
+        final long maxSentenceMs = Math.max(4, prefs.chunkSec() + 2) * 1000L;
+        byte[] buf = new byte[SAMPLE_RATE / 5 * 2];      // ทีละ 0.2 วินาที
+        long speechStart = 0;
+        long lastUi = 0;
+        try {
+            while (capturing) {
+                int n;
+                try {
+                    n = recorder.read(buf, 0, buf.length);
+                } catch (Exception e) {
+                    break;
+                }
+                if (n <= 0) {
+                    if (n < 0) break;
+                    continue;
+                }
+                long now = System.currentTimeMillis();
+                if (rec.acceptWaveForm(buf, n)) {
+                    submitText(jsonField(rec.getResult(), "text"));
+                    speechStart = 0;
+                    showLive("");
+                } else if (now - lastUi > 350) {
+                    lastUi = now;
+                    String partial = jsonField(rec.getPartialResult(), "partial");
+                    if (partial.isEmpty()) {
+                        speechStart = 0;
+                    } else {
+                        if (speechStart == 0) speechStart = now;
+                        if (now - speechStart > maxSentenceMs) {
+                            // ประโยคยาวเกิน ตัดส่งไปแปลก่อน ไม่ต้องรอจบ
+                            submitText(jsonField(rec.getFinalResult(), "text"));
+                            speechStart = 0;
+                            partial = "";
+                        }
+                    }
+                    showLive(partial);
+                }
+            }
+        } finally {
+            try {
+                rec.close();
+                model.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private String jsonField(String json, String key) {
+        try {
+            String t = new org.json.JSONObject(json).optString(key, "").trim();
+            String sc = prefs.srcCode();
+            if (sc.equals("zh") || sc.equals("ja")) t = t.replace(" ", "");   // จีน/ญี่ปุ่นไม่เว้นวรรค
+            return t;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private void submitText(String text) {
+        if (text == null || text.length() < 2) return;
+        if (text.equals("the") || text.equals("huh")) return;   // เสียงรบกวนที่ชอบถูกถอดเป็นคำนี้
+        sender.execute(() -> translateText(text));
+    }
+
+    private void translateText(String text) {
+        String sl = prefs.srcCode();
+        String tl = prefs.targetCode();
+        String out;
+        if (sl.equals(tl)) {
+            out = text;
+        } else if (prefs.mode() == Prefs.MODE_GOOGLE) {
+            try {
+                out = Translators.googleWeb(text, sl, tl);
+            } catch (Exception e) {
+                // เน็ตหลุดหรือ Google ไม่ตอบ ใช้ตัวแปลออฟไลน์แทน
+                try {
+                    out = Translators.mlkit(text, sl, tl);
+                    showStatus("ไม่มีเน็ต ใช้ตัวแปลออฟไลน์แทน");
+                } catch (Exception e2) {
+                    showStatus("⚠ แปลไม่ได้: " + e.getMessage());
+                    return;
+                }
+            }
+        } else {
+            try {
+                out = Translators.mlkit(text, sl, tl);
+            } catch (Exception e) {
+                showStatus("⚠ แปลออฟไลน์ไม่ได้: " + e.getMessage());
+                return;
+            }
+        }
+        if (!running || out == null || out.isEmpty()) return;
+        addLine(out, text);
+    }
+
+    private void showLive(String text) {
+        main.post(() -> {
+            if (tvLive == null) return;
+            tvLive.setText(text);
+            tvLive.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+        });
+    }
+
+    /** เปิดข้อความในแอป Google แปลภาษา (ถ้าไม่มีแอป เปิดเว็บแทน) */
+    private void openInGoogleTranslate(String text) {
+        try {
+            Intent i = new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, text)
+                    .setPackage("com.google.android.apps.translate")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                String url = "https://translate.google.com/?sl=auto&tl=" + prefs.targetCode()
+                        + "&op=translate&text=" + java.net.URLEncoder.encode(text, "UTF-8");
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception e2) {
+                showStatus("เปิด Google แปลภาษาไม่ได้");
+            }
+        }
     }
 
     /** แสดงข้อความสถานะ/ข้อผิดพลาดชั่วคราว (ไม่เก็บลงประวัติ) */
@@ -278,7 +432,8 @@ public class CaptureService extends Service {
 
             boolean nearBottom = isNearBottom();
 
-            if (!orig.isEmpty()) {
+            boolean showOrig = prefs.showOriginal() && !orig.isEmpty();
+            if (showOrig) {
                 TextView o = new TextView(this);
                 o.setText(orig);
                 o.setTextColor(Color.argb(170, 210, 210, 210));
@@ -292,7 +447,9 @@ public class CaptureService extends Service {
             t.setTextColor(Color.rgb(255, 235, 59));
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, prefs.textSize());
             t.setShadowLayer(4, 0, 0, Color.BLACK);
-            t.setPadding(0, orig.isEmpty() ? dp(6) : 0, 0, 0);
+            t.setPadding(0, showOrig ? 0 : dp(6), 0, 0);
+            final String forGoogle = orig.isEmpty() ? translation : orig;
+            t.setOnClickListener(v -> openInGoogleTranslate(forGoogle));
             history.addView(t);
 
             // เก็บไว้ไม่เกิน 60 บรรทัด
@@ -406,6 +563,14 @@ public class CaptureService extends Service {
         scroll.addView(history);
         overlay.addView(scroll);
 
+        // บรรทัดสด: คำที่กำลังได้ยิน (โหมดฟังในเครื่อง)
+        tvLive = new TextView(this);
+        tvLive.setTextColor(Color.argb(190, 200, 230, 255));
+        tvLive.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(12, prefs.textSize() - 4));
+        tvLive.setTypeface(null, android.graphics.Typeface.ITALIC);
+        tvLive.setVisibility(View.GONE);
+        overlay.addView(tvLive);
+
         lp = new WindowManager.LayoutParams(
                 (int) (dm.widthPixels * 0.94),
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -494,6 +659,8 @@ public class CaptureService extends Service {
         overlay = null;
         history = null;
         tvStatus = null;
+        tvLive = null;
+        Translators.closeAll();
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }
