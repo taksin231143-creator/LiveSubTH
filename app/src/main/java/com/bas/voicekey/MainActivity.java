@@ -81,18 +81,21 @@ public class MainActivity extends Activity {
                 + "• \"ส่ง\" = กด Enter ครั้งเดียวเสมอ", 15);
 
         heading(root, "Chrome Remote Desktop");
-        text(root, "ถ้าในแอปรีโมทมีกล่องข้อความให้พิมพ์แล้วกดส่ง ให้เปิดสวิตช์นี้ "
-                + "เวลาพูด \"Enter\" จะส่งข้อความเข้าคอมแล้วกด Enter ให้ในครั้งเดียว\n"
-                + "ถ้าพิมพ์แล้วขึ้นในคอมทันที ให้ปิดไว้", 15);
+        text(root, "1. คลิกเมาส์ตรงที่อยากพิมพ์ในจอคอม\n"
+                + "2. เปิดคีย์บอร์ด แตะ 🎤 พูด\n"
+                + "3. พูดจบ ข้อความเข้าคอมเอง ไม่ต้องกดเครื่องบินกระดาษ\n"
+                + "4. พูด \"Enter\" เมื่ออยากกด Enter", 15);
         Switch sw = new Switch(this);
-        sw.setText("มีกล่องข้อความ (กด Enter 2 ครั้ง)");
+        sw.setText("พูดจบแล้วส่งเข้าคอมเอง");
         sw.setTextColor(INK);
         sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         sw.setMinHeight(dp(48));
-        sw.setChecked(prefs.getBoolean(VoiceKeyboard.KEY_DOUBLE_ENTER, false));
+        sw.setChecked(prefs.getBoolean(VoiceKeyboard.KEY_AUTO_SEND, true));
         sw.setOnCheckedChangeListener((v, on) ->
-                prefs.edit().putBoolean(VoiceKeyboard.KEY_DOUBLE_ENTER, on).apply());
+                prefs.edit().putBoolean(VoiceKeyboard.KEY_AUTO_SEND, on).apply());
         root.addView(sw);
+        text(root, "มีผลเฉพาะในแอปรีโมทและเบราว์เซอร์ ไม่มีผลกับ LINE หรือแอปอื่น "
+                + "ถ้าใช้พิมพ์ในเว็บทั่วไป ให้ปิดก่อน ไม่งั้นจะกด Enter ให้ทุกประโยค", 13);
 
         setContentView(scroll);
     }
