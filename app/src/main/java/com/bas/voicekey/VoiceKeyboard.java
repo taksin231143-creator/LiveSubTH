@@ -47,6 +47,8 @@ public class VoiceKeyboard extends InputMethodService {
     // แต่ละเว็บ/รุ่นตอบสนองไม่เหมือนกัน จึงลองทีละวิธี แล้วจำวิธีที่ได้ผลไว้
     private static final String KEY_SEND_MODE = "send_mode";
     private static final String KEY_BAR_SELF = "bar_self";       // เว็บพาโฟกัสกลับเองหลังกด ⌫ ↵
+    private static final String KEY_BAR_OK = "bar_ok";
+    private static final String KEY_SEND_OK = "send_ok";
     private static final int MODE_CTRL_ENTER = 0;
     // โหมด 1 ขึ้นไป = Tab, Enter แล้ว Shift+Tab กลับตามจำนวนนี้ (ปุ่มส่งหายไป ปุ่มอื่นโผล่แทน จึงต้องถอยไม่เท่ากัน)
     private static final int[] BACK_TABS = {0, 1, 3, 0, 2};
@@ -96,6 +98,8 @@ public class VoiceKeyboard extends InputMethodService {
     private TextView btnAuto;
 
     private boolean remoteApp = false;
+    private int barLost = 0;
+    private int sendLost = 0;
     private long busyUntil = 0;    // กำลังเลื่อนโฟกัสไปกดปุ่มอยู่ ช่องพิมพ์จะหลุดแวบหนึ่ง อย่าเพิ่งล้างคิวหรือปิดไมค์
     private long pausedAt = 0;     // เวลาที่ไมค์ถูกปิดเพราะคีย์บอร์ดหุบ
     private String warning = "";   // คำเตือนที่ต้องค้างไว้จนกว่าจะพูดครั้งถัดไป
@@ -354,8 +358,19 @@ public class VoiceKeyboard extends InputMethodService {
         if (text.isEmpty()) return;
         enqueue(() -> {
             InputConnection ic = getCurrentInputConnection();
+            if (autoSend()) clearNewlines();
             if (ic != null) ic.commitText(text, 1);
         }, BOX_GAP_MS);
+    }
+
+    /** ลบบรรทัดใหม่ที่ค้างท้ายกล่อง ไม่งั้นจะกลายเป็น Enter ในคอม */
+    private void clearNewlines() {
+        InputConnection ic = getCurrentInputConnection();
+        CharSequence t = ic == null ? null : ic.getTextBeforeCursor(50, 0);
+        if (t == null) return;
+        int n = 0;
+        while (n < t.length() && t.charAt(t.length() - 1 - n) == '\n') n++;
+        if (n > 0) ic.deleteSurroundingText(n, 0);
     }
 
     private boolean autoSend() {
@@ -389,7 +404,7 @@ public class VoiceKeyboard extends InputMethodService {
     private void pressButton(int n, int times, int back) {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
-        busyUntil = SystemClock.elapsedRealtime() + CHECK_MS + 700;
+        busyUntil = SystemClock.elapsedRealtime() + CHECK_MS * 2 + 400;
         for (int i = 0; i < n; i++) keys(ic, KeyEvent.KEYCODE_TAB, 0);
         for (int i = 0; i < times; i++) keys(ic, KeyEvent.KEYCODE_ENTER, 0);
         for (int i = 0; i < back; i++) {
@@ -416,25 +431,30 @@ public class VoiceKeyboard extends InputMethodService {
     private void trySend(int left) {
         if (!inBox() || !boxHasText()) return;
         int mode = prefs.getInt(KEY_SEND_MODE, MODE_CTRL_ENTER);
-        enqueueFirst(() -> {
-            if (!backInBox()) {
-                // ข้อความน่าจะไปแล้ว แต่โฟกัสไม่กลับ ครั้งหน้าใช้จำนวนถอยแบบอื่น
-                prefs.edit().putInt(KEY_SEND_MODE, mode % (BACK_TABS.length - 1) + 1).apply();
+        enqueueFirst(() -> checkBack(() -> {
+            if (!boxHasText()) {
+                sendLost = 0;
+                prefs.edit().putBoolean(KEY_SEND_OK, true).apply();
                 return;
             }
-            if (!boxHasText()) return;
-            InputConnection ic = getCurrentInputConnection();
-            CharSequence last = ic.getTextBeforeCursor(1, 0);
-            // วิธีที่ไม่ได้ผลอาจทิ้งบรรทัดใหม่ไว้ ลบออกก่อนลองใหม่
-            if (last != null && last.toString().equals("\n")) ic.deleteSurroundingText(1, 0);
-            prefs.edit().putInt(KEY_SEND_MODE, (mode + 1) % BACK_TABS.length).apply();
+            clearNewlines();   // วิธีที่ไม่ได้ผลอาจทิ้งบรรทัดใหม่ไว้
+            if (!prefs.getBoolean(KEY_SEND_OK, false)) {
+                prefs.edit().putInt(KEY_SEND_MODE, (mode + 1) % BACK_TABS.length).apply();
+            }
             if (left > 1) {
                 enqueueFirst(() -> trySend(left - 1), 0);
             } else {
+                prefs.edit().putBoolean(KEY_SEND_OK, false).apply();
                 warning = "ข้อความยังค้างในกล่อง แตะรูปเครื่องบินกระดาษ";
                 status(warning);
             }
-        }, 0);
+        }, () -> {
+            // ข้อความน่าจะไปแล้ว แต่โฟกัสไม่กลับ ครั้งหน้าใช้จำนวนถอยแบบอื่น
+            if (prefs.getBoolean(KEY_SEND_OK, false) && ++sendLost < 2) return;
+            sendLost = 0;
+            prefs.edit().putBoolean(KEY_SEND_OK, false)
+                    .putInt(KEY_SEND_MODE, mode % (BACK_TABS.length - 1) + 1).apply();
+        }), 0);
         enqueueFirst(() -> {
             if (mode == MODE_CTRL_ENTER) {
                 InputConnection ic = getCurrentInputConnection();
@@ -445,21 +465,44 @@ public class VoiceKeyboard extends InputMethodService {
         }, CHECK_MS);
     }
 
-    /** กล่องว่าง ปุ่มถัดจากช่องพิมพ์คือ [⌫] แล้ว [↵] */
+    /**
+     * กล่องว่าง ปุ่มถัดจากช่องพิมพ์คือ [⌫] แล้ว [↵]
+     * กดทีละน้อยแล้วตรวจทุกครั้ง ถ้าโฟกัสหลุดให้หยุดทันที จะได้ไม่พลาดไปกด Enter ในคอม
+     */
     private void barKey(int n, int times) {
-        enqueue(() -> {
-            if (!inBox() || boxHasText()) return;
-            boolean self = prefs.getBoolean(KEY_BAR_SELF,
-                    prefs.getInt(KEY_SEND_MODE, MODE_CTRL_ENTER) == 3);
-            if (self) {
-                for (int i = 0; i < times; i++) pressButton(n, 1, 0);   // โฟกัสเด้งกลับทุกครั้งที่กด
-            } else {
-                pressButton(n, times, n);
-            }
-            enqueueFirst(() -> {
-                if (!backInBox()) prefs.edit().putBoolean(KEY_BAR_SELF, !self).apply();
-            }, 0);
-        }, CHECK_MS);
+        if (times <= 0) return;
+        enqueue(() -> barStep(n, times), 0);
+    }
+
+    private void barStep(int n, int left) {
+        if (!inBox() || boxHasText()) return;
+        boolean self = prefs.getBoolean(KEY_BAR_SELF, prefs.getInt(KEY_SEND_MODE, MODE_CTRL_ENTER) == 3);
+        boolean sure = prefs.getBoolean(KEY_BAR_OK, false);
+        int now = self || !sure ? 1 : Math.min(left, 3);
+        enqueueFirst(() -> checkBack(() -> {
+            prefs.edit().putBoolean(KEY_BAR_OK, true).putBoolean(KEY_BAR_SELF, self).apply();
+            barLost = 0;
+            if (left > now) enqueueFirst(() -> barStep(n, left - now), 0);
+        }, () -> {
+            if (sure && ++barLost < 2) return;   // หลุดครั้งเดียวอาจแค่เครื่องช้า ยังไม่เปลี่ยนวิธี
+            barLost = 0;
+            prefs.edit().putBoolean(KEY_BAR_OK, false).putBoolean(KEY_BAR_SELF, !self).apply();
+        }), 0);
+        enqueueFirst(() -> pressButton(n, now, self ? 0 : n), self ? CHECK_MS : 350);
+    }
+
+    /** ตรวจว่าโฟกัสกลับมาที่ช่องพิมพ์ ถ้ายัง รออีกหน่อยแล้วตรวจซ้ำก่อนตัดสิน */
+    private void checkBack(Runnable ok, Runnable lost) {
+        if (inBox()) {
+            backInBox();
+            ok.run();
+            return;
+        }
+        enqueueFirst(() -> {
+            if (backInBox()) ok.run();
+            else lost.run();
+        }, 0);
+        enqueueFirst(() -> { }, CHECK_MS);
     }
 
     private void enterKey() {
@@ -476,6 +519,7 @@ public class VoiceKeyboard extends InputMethodService {
 
     private void press(int backspaces) {
         if (backspaces <= 0) return;
+        if (autoSend()) clearNewlines();
         if (autoSend() && !boxHasText()) {
             barKey(1, backspaces);   // ข้อความอยู่ในคอมแล้ว ต้องใช้ปุ่มลบของรีโมท
             return;
