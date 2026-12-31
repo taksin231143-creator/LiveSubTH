@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#888}#pc{white-space:pre-wrap;background:#fff;padding:10px;margin-top:50px;min-height:100px}
+#bar{position:fixed;left:0;right:0;bottom:0;height:48px;background:#fff;display:flex}textarea{flex:1;margin:4px 0 4px 48px;resize:none;font-size:16px}
+.b{width:48px;height:48px;border:0;font-size:20px;padding:0}</style>
+<div id=pc></div><div id=bar><button class=b id=kb style='position:absolute;left:0'>K</button><textarea id=t rows=1></textarea><button class=b id=bs>⌫</button><button class=b id=en>↵</button><button class=b id=se hidden>➤</button></div>
+<script>let pc='';const $=i=>document.getElementById(i),t=$('t');
+function r(){const h=t.value.length>0;$('se').hidden=!h;$('bs').hidden=$('en').hidden=h;$('pc').textContent=pc;console.log('PC='+JSON.stringify(pc)+' BOX='+JSON.stringify(t.value))}
+for(const b of document.querySelectorAll('.b'))b.addEventListener('mousedown',e=>e.preventDefault());
+const RF=location.search.includes('refocus');for(const b of document.querySelectorAll('.b'))b.addEventListener('click',()=>{if(RF)setTimeout(()=>t.focus(),0)});t.oninput=r;$('se').onclick=()=>{pc+=t.value;t.value='';r()};$('en').onclick=()=>{pc+='\n';r()};$('bs').onclick=()=>{pc=[...pc].slice(0,-1).join('');r()};r()</script>
