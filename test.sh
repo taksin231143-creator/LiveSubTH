@@ -1,5 +1,5 @@
 mkdir -p out; exec > >(tee out/log.txt) 2>&1
-adb root; sleep 3; adb wait-for-device
+adb root; sleep 3; adb wait-for-device; sleep 2; adb shell settings put global hide_error_dialogs 1; adb shell settings put global heads_up_notifications_enabled 0
 adb shell wm size 1080x2340; adb shell wm density 450; sleep 3
 adb shell pm disable-user --user 0 com.google.android.gms; sleep 20
 adb install -r app/build/outputs/apk/debug/app-debug.apk; adb install -r mock/build/outputs/apk/debug/mock-debug.apk
