@@ -1,0 +1,144 @@
+restarting adbd as root
+Package com.google.android.gms new state: disabled-user
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+Input method com.bas.voicekey/.VoiceKeyboard: now enabled for user #0
+Input method com.bas.voicekey/.VoiceKeyboard selected for user #0
+===== keep
+Starting: Intent { cmp=com.google.chromeremotedesktop/com.mock.Main (has extras) }
+mInputShown=true
+mic on
+   Muted: true
+--- say: หนึ่ง
+PC="หนึ่ง" BOX=""
+** TAP NEEDED
+mInputShown=true
+--- say: สอง
+PC="หนึ่งสอง" BOX=""
+--- say: สาม
+PC="หนึ่งสองสาม" BOX=""
+--- say: สี่
+PC="หนึ่งสองสามสี่" BOX=""
+--- say: ห้า
+PC="หนึ่งสองสามสี่ห้า" BOX=""
+--- say: ลบ
+PC="หนึ่งสองสามสี่" BOX=""
+--- say: ลบ
+PC="หนึ่งสองสาม" BOX=""
+--- say: ลบ
+PC="หนึ่งสอง" BOX=""
+--- say: ครับ enter
+PC="หนึ่งสองครับ\n" BOX=""
+--- say: บรรทัดสอง
+PC="หนึ่งสองครับ\nบรรทัดสอง" BOX=""
+--- say: ลบทั้งหมด
+PC="หนึ่งสองครับ\n" BOX=""
+--- say: enter
+PC="หนึ่งสองครับ\n\n" BOX=""
+--- say: ส่ง
+PC="หนึ่งสองครับ\n\n\n" BOX=""
+burst
+PC="หนึ่งสองครับ\n\n\nรัว1 รัว2 รัว3" BOX=""
+mInputShown=true
+mic still on?
+   Muted: false
+hidden
+   Muted: false
+mInputShown=false
+Success
+Input method com.bas.voicekey/.VoiceKeyboard: already enabled for user #0
+Input method com.bas.voicekey/.VoiceKeyboard selected for user #0
+===== refocus
+Starting: Intent { cmp=com.google.chromeremotedesktop/com.mock.Main (has extras) }
+mInputShown=true
+mic on
+   Muted: true
+--- say: หนึ่ง
+PC="หนึ่ง" BOX=""
+--- say: สอง
+PC="หนึ่งสอง" BOX=""
+--- say: สาม
+PC="หนึ่งสองสาม" BOX=""
+--- say: สี่
+PC="หนึ่งสองสามสี่" BOX=""
+--- say: ห้า
+PC="หนึ่งสองสามสี่ห้า" BOX=""
+--- say: ลบ
+PC="หนึ่งสองสามสี่ห" BOX=""
+** TAP NEEDED
+mInputShown=true
+--- say: ลบ
+PC="หนึ่งสองสามส" BOX=""
+--- say: ลบ
+PC="หนึ่งสองสาม" BOX=""
+** TAP NEEDED
+mInputShown=true
+--- say: ครับ enter
+PC="หนึ่งสองสามครับ" BOX=""
+** TAP NEEDED
+mInputShown=true
+--- say: บรรทัดสอง
+PC="หนึ่งสองสามครับบรรทัดสอง" BOX=""
+--- say: ลบทั้งหมด
+PC="หนึ่งสองสามครับ" BOX=""
+--- say: enter
+PC="หนึ่งสองสามครับ\n" BOX=""
+--- say: ส่ง
+PC="หนึ่งสองสามครับ\n\n" BOX=""
+burst
+PC="หนึ่งสองสามครับ\n\nรัว1 รัว2 รัว3" BOX=""
+mInputShown=true
+mic still on?
+   Muted: true
+hidden
+   Muted: false
+mInputShown=false
+Success
+Input method com.bas.voicekey/.VoiceKeyboard: already enabled for user #0
+Input method com.bas.voicekey/.VoiceKeyboard selected for user #0
+===== syncfocus
+Starting: Intent { cmp=com.google.chromeremotedesktop/com.mock.Main (has extras) }
+mInputShown=true
+mic on
+   Muted: true
+--- say: หนึ่ง
+PC="หนึ่ง" BOX=""
+** TAP NEEDED
+mInputShown=true
+--- say: สอง
+PC="หนึ่งสอง" BOX=""
+** TAP NEEDED
+mInputShown=true
+--- say: สาม
+PC="หนึ่งสองสาม" BOX=""
+--- say: สี่
+PC="หนึ่งสองสามสี่" BOX=""
+--- say: ห้า
+PC="หนึ่งสองสามสี่ห้า" BOX=""
+--- say: ลบ
+PC="หนึ่งสองสามสี่" BOX=""
+--- say: ลบ
+PC="หนึ่งสองสาม" BOX=""
+--- say: ลบ
+PC="หนึ่งสอง" BOX=""
+--- say: ครับ enter
+PC="หนึ่งสองครับ\n" BOX=""
+--- say: บรรทัดสอง
+PC="หนึ่งสองครับ\nบรรทัดสอง" BOX=""
+--- say: ลบทั้งหมด
+PC="หนึ่งสองครับ\n" BOX=""
+--- say: enter
+PC="หนึ่งสองครับ\n\n" BOX=""
+--- say: ส่ง
+PC="หนึ่งสองครับ\n\n\n" BOX=""
+burst
+PC="หนึ่งสองครับ\n\n\nรัว1 รัว2 รัว3" BOX=""
+mInputShown=true
+mic still on?
+   Muted: false
+hidden
+   Muted: false
+mInputShown=false
+Starting: Intent { cmp=com.bas.voicekey/.MainActivity }
