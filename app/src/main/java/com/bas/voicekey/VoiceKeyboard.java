@@ -449,8 +449,13 @@ public class VoiceKeyboard extends InputMethodService {
     private void barKey(int n, int times) {
         enqueue(() -> {
             if (!inBox() || boxHasText()) return;
-            boolean self = prefs.getBoolean(KEY_BAR_SELF, false);
-            pressButton(n, times, self ? 0 : n);
+            boolean self = prefs.getBoolean(KEY_BAR_SELF,
+                    prefs.getInt(KEY_SEND_MODE, MODE_CTRL_ENTER) == 3);
+            if (self) {
+                for (int i = 0; i < times; i++) pressButton(n, 1, 0);   // โฟกัสเด้งกลับทุกครั้งที่กด
+            } else {
+                pressButton(n, times, n);
+            }
             enqueueFirst(() -> {
                 if (!backInBox()) prefs.edit().putBoolean(KEY_BAR_SELF, !self).apply();
             }, 0);
