@@ -400,13 +400,13 @@ public class VoiceKeyboard extends InputMethodService {
         ic.sendKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta));
     }
 
-    /** Tab ไปปุ่มที่ n กด times ครั้ง แล้วถอยกลับ back ช่อง ส่งรวดเดียวให้โฟกัสกลับทันก่อนคีย์บอร์ดหุบ */
-    private void pressButton(int n, int times, int back) {
+    /** Tab ไปปุ่มที่ n กด 1 ครั้ง แล้วถอยกลับ back ช่อง ส่งรวดเดียวให้โฟกัสกลับทันก่อนคีย์บอร์ดหุบ */
+    private void pressButton(int n, int back) {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         busyUntil = SystemClock.elapsedRealtime() + CHECK_MS * 2 + 400;
         for (int i = 0; i < n; i++) keys(ic, KeyEvent.KEYCODE_TAB, 0);
-        for (int i = 0; i < times; i++) keys(ic, KeyEvent.KEYCODE_ENTER, 0);
+        keys(ic, KeyEvent.KEYCODE_ENTER, 0);
         for (int i = 0; i < back; i++) {
             keys(ic, KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON);
         }
@@ -460,14 +460,14 @@ public class VoiceKeyboard extends InputMethodService {
                 InputConnection ic = getCurrentInputConnection();
                 if (ic != null) keys(ic, KeyEvent.KEYCODE_ENTER, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
             } else {
-                pressButton(1, 1, BACK_TABS[mode]);
+                pressButton(1, BACK_TABS[mode]);
             }
         }, CHECK_MS);
     }
 
     /**
      * กล่องว่าง ปุ่มถัดจากช่องพิมพ์คือ [⌫] แล้ว [↵]
-     * กดทีละน้อยแล้วตรวจทุกครั้ง ถ้าโฟกัสหลุดให้หยุดทันที จะได้ไม่พลาดไปกด Enter ในคอม
+     * กดทีละครั้งแล้วตรวจทุกครั้ง ถ้าโฟกัสหลุดให้หยุดทันที จะได้ไม่พลาดไปกด Enter ในคอม
      */
     private void barKey(int n, int times) {
         if (times <= 0) return;
@@ -478,17 +478,16 @@ public class VoiceKeyboard extends InputMethodService {
         if (!inBox() || boxHasText()) return;
         boolean self = prefs.getBoolean(KEY_BAR_SELF, prefs.getInt(KEY_SEND_MODE, MODE_CTRL_ENTER) == 3);
         boolean sure = prefs.getBoolean(KEY_BAR_OK, false);
-        int now = self || !sure ? 1 : Math.min(left, 3);
         enqueueFirst(() -> checkBack(() -> {
             prefs.edit().putBoolean(KEY_BAR_OK, true).putBoolean(KEY_BAR_SELF, self).apply();
             barLost = 0;
-            if (left > now) enqueueFirst(() -> barStep(n, left - now), 0);
+            if (left > 1) enqueueFirst(() -> barStep(n, left - 1), 0);
         }, () -> {
             if (sure && ++barLost < 2) return;   // หลุดครั้งเดียวอาจแค่เครื่องช้า ยังไม่เปลี่ยนวิธี
             barLost = 0;
             prefs.edit().putBoolean(KEY_BAR_OK, false).putBoolean(KEY_BAR_SELF, !self).apply();
         }), 0);
-        enqueueFirst(() -> pressButton(n, now, self ? 0 : n), self ? CHECK_MS : 350);
+        enqueueFirst(() -> pressButton(n, self ? 0 : n), 350);
     }
 
     /** ตรวจว่าโฟกัสกลับมาที่ช่องพิมพ์ ถ้ายัง รออีกหน่อยแล้วตรวจซ้ำก่อนตัดสิน */

@@ -25,7 +25,7 @@ say 'บรรทัดสอง'; fix
 say 'ลบทั้งหมด' 9; fix
 say 'enter'; fix
 say 'ส่ง'; fix
-adb shell 'for i in 1 2 3; do am broadcast -a com.bas.voicekey.TEST -p com.bas.voicekey --es say "รัว$i" >/dev/null; done'; sleep 7; echo burst; st; vis
+adb shell 'for i in 1 2 3; do am broadcast -a com.bas.voicekey.TEST -p com.bas.voicekey --es say "รัว$i" >/dev/null; done'; sleep 14; echo burst; st; vis
 echo "mic still on?"; mute; shot $1_2
 adb shell input keyevent 4; sleep 4; echo hidden; mute; vis; }
 suite keep
