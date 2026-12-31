@@ -6,4 +6,4 @@
 <script>let pc='';const $=i=>document.getElementById(i),t=$('t');
 function r(){const h=t.value.length>0;$('se').hidden=!h;$('bs').hidden=$('en').hidden=h;$('pc').textContent=pc;console.log('PC='+JSON.stringify(pc)+' BOX='+JSON.stringify(t.value))}
 for(const b of document.querySelectorAll('.b'))b.addEventListener('mousedown',e=>e.preventDefault());
-const RF=location.search.includes('refocus');for(const b of document.querySelectorAll('.b'))b.addEventListener('click',()=>{if(RF)setTimeout(()=>t.focus(),0)});t.oninput=r;$('se').onclick=()=>{pc+=t.value;t.value='';r()};$('en').onclick=()=>{pc+='\n';r()};$('bs').onclick=()=>{pc=[...pc].slice(0,-1).join('');r()};r()</script>
+const RF=location.search.includes('refocus');for(const b of document.querySelectorAll('.b'))b.addEventListener('click',()=>{if(RF)setTimeout(()=>t.focus(),0)});if(location.search.includes('sync'))for(const b of document.querySelectorAll('.b'))b.addEventListener('click',()=>t.focus());t.oninput=r;$('se').onclick=()=>{pc+=t.value;t.value='';r()};$('en').onclick=()=>{pc+='\n';r()};$('bs').onclick=()=>{pc=[...pc].slice(0,-1).join('');r()};r()</script>
