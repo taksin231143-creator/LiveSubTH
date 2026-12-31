@@ -43,12 +43,13 @@ public class VoiceKeyboard extends InputMethodService {
     static final String KEY_MUTE_BEEP = "mute_beep";
     private static final String KEY_MUTED = "muted_now";
 
-    // แถบข้อความของรีโมทสูง 48dp ปุ่มกว้าง 48dp ชิดขวา: [⌫][↵] ตอนกล่องว่าง, [ส่ง] ตอนมีข้อความ
-    private static final int BAR_UP_DP = 24;
-    private static final int BTN_RIGHT_DP = 24;
-    private static final int BTN_BACKSPACE_DP = 72;
-    private static final int TAP_GAP_MS = 120;
-    private static final int SEND_WAIT_MS = 600;
+    // วิธีกดปุ่มส่งของรีโมทโดยไม่ใช้สิทธิ์พิเศษ: เลื่อนโฟกัสด้วย Tab ไปที่ปุ่ม แล้วกด Enter
+    // แต่ละเว็บ/รุ่นตอบสนองไม่เหมือนกัน จึงลองทีละวิธี แล้วจำวิธีที่ได้ผลไว้
+    private static final String KEY_SEND_MODE = "send_mode";
+    private static final int MODE_CTRL_ENTER = 0;
+    private static final int MODE_TAB_BACK = 1;     // Tab, Enter, Shift+Tab (ต้องพาโฟกัสกลับเอง)
+    private static final int MODE_TAB = 2;          // Tab, Enter (เว็บพาโฟกัสกลับเอง)
+    private static final int CHECK_MS = 500;
 
     private static final int MAX_SILENT_ROUNDS = 12;   // เงียบราว 1 นาทีแล้วปิดไมค์เอง
     private static final int KEY_GAP_MS = 12;          // เว้นจังหวะปุ่ม กันคอมปลายทางรับไม่ทัน
@@ -61,7 +62,6 @@ public class VoiceKeyboard extends InputMethodService {
             "com.google.chromeremotedesktop", "com.android.chrome", "com.chrome.",
             "com.sec.android.app.sbrowser", "com.microsoft.emmx"};
 
-    private static final int C_WARN = Color.rgb(180, 83, 9);
     private static final int C_BG = Color.rgb(17, 24, 39);
     private static final int C_KEY = Color.rgb(55, 65, 81);
     private static final int C_ACCENT = Color.rgb(15, 118, 110);
@@ -89,13 +89,13 @@ public class VoiceKeyboard extends InputMethodService {
     private boolean listening = false;
     private int silentRounds = 0;
 
-    private View rootView;
     private TextView tvStatus;
     private TextView btnMic;
     private TextView btnLang;
     private TextView btnAuto;
 
     private boolean remoteApp = false;
+    private long busyUntil = 0;    // กำลังเลื่อนโฟกัสไปกดปุ่มอยู่ ช่องพิมพ์จะหลุดแวบหนึ่ง อย่าเพิ่งล้างคิวหรือปิดไมค์
     private long pausedAt = 0;     // เวลาที่ไมค์ถูกปิดเพราะคีย์บอร์ดหุบ
     private String warning = "";   // คำเตือนที่ต้องค้างไว้จนกว่าจะพูดครั้งถัดไป
 
@@ -123,7 +123,6 @@ public class VoiceKeyboard extends InputMethodService {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(C_BG);
         root.setPadding(dp(6), dp(6), dp(6), dp(10));
-        rootView = root;
 
         tvStatus = new TextView(this);
         tvStatus.setTextColor(Color.WHITE);
@@ -141,10 +140,6 @@ public class VoiceKeyboard extends InputMethodService {
         btnAuto.setTextColor(Color.WHITE);
         btnAuto.setMinHeight(dp(40));
         btnAuto.setOnClickListener(v -> {
-            if (needHelper()) {
-                startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                return;
-            }
             prefs.edit().putBoolean(KEY_AUTO_SEND, !prefs.getBoolean(KEY_AUTO_SEND, true)).apply();
             refresh();
         });
@@ -233,9 +228,8 @@ public class VoiceKeyboard extends InputMethodService {
         btnMic.setKeepScreenOn(listening);
         boolean auto = prefs.getBoolean(KEY_AUTO_SEND, true);
         btnAuto.setVisibility(remoteApp ? View.VISIBLE : View.GONE);
-        btnAuto.setText(needHelper() ? "⚠ แตะที่นี่ เพื่อเปิดตัวช่วยกดส่ง (ครั้งเดียว)"
-                : auto ? "✓ พูดจบแล้วส่งเข้าคอมเอง" : "ไม่ส่งเอง (ข้อความรอในกล่อง)");
-        btnAuto.setBackground(round(needHelper() ? C_WARN : auto ? C_ACCENT : C_KEY));
+        btnAuto.setText(auto ? "✓ พูดจบแล้วส่งเข้าคอมเอง" : "ไม่ส่งเอง (ข้อความรอในกล่อง)");
+        btnAuto.setBackground(round(auto ? C_ACCENT : C_KEY));
         btnLang.setText(prefs.getBoolean(KEY_LANG_EN, false) ? "EN" : "ไทย");
     }
 
@@ -274,6 +268,7 @@ public class VoiceKeyboard extends InputMethodService {
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
+        if (busy()) return;   // โฟกัสแวบไปที่ปุ่มแล้วกำลังกลับ ยังเป็นช่องเดิม
         if (!restarting) typed.clear();
         remoteApp = false;
         if (info != null && info.packageName != null) {
@@ -295,14 +290,24 @@ public class VoiceKeyboard extends InputMethodService {
     @Override
     public void onFinishInput() {
         // ออกจากช่องเดิมแล้ว ห้ามส่งปุ่มที่ค้างไปลงช่องอื่น
-        ops.clear();
+        if (!busy()) ops.clear();
         super.onFinishInput();
     }
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
-        if (listening) pausedAt = SystemClock.elapsedRealtime();
-        stopMic(true);
+        if (listening && busy()) {
+            // หุบเพราะเราเลื่อนโฟกัสเอง รอดูก่อน ถ้าไม่กลับมาค่อยปิดไมค์
+            main.postDelayed(() -> {
+                if (listening && !isInputViewShown()) {
+                    pausedAt = SystemClock.elapsedRealtime();
+                    stopMic(true);
+                }
+            }, 1500);
+        } else {
+            if (listening) pausedAt = SystemClock.elapsedRealtime();
+            stopMic(true);
+        }
         super.onFinishInputView(finishingInput);
     }
 
@@ -318,6 +323,11 @@ public class VoiceKeyboard extends InputMethodService {
 
     private void enqueue(Runnable r, int gap) {
         enqueue(r, () -> gap);
+    }
+
+    /** แทรกหน้าคิว ใช้ตอนต้องลองส่งใหม่ก่อนทำงานถัดไป */
+    private void enqueueFirst(Runnable r, int gap) {
+        ops.addFirst(new Op(r, () -> gap));
     }
 
     private void enqueue(Runnable r, IntSupplier gap) {
@@ -347,11 +357,6 @@ public class VoiceKeyboard extends InputMethodService {
         }, BOX_GAP_MS);
     }
 
-    /** เปิดโหมดส่งเองไว้ แต่ยังไม่ได้เปิดสิทธิ์ตัวช่วยแตะ */
-    private boolean needHelper() {
-        return autoSend() && !TapService.ready();
-    }
-
     private boolean autoSend() {
         return remoteApp && prefs.getBoolean(KEY_AUTO_SEND, true);
     }
@@ -363,62 +368,115 @@ public class VoiceKeyboard extends InputMethodService {
         return before != null && before.length() > 0;
     }
 
-    /**
-     * ใช้การแตะปุ่มของแอปรีโมทแทนปุ่มคีย์บอร์ดไหม
-     * (ในกล่องข้อความของรีโมท ปุ่ม Enter แค่ขึ้นบรรทัดใหม่ ไม่ได้ส่งเข้าคอม)
-     */
-    private boolean useTap() {
-        return TapService.ready() && autoSend();
+    private boolean busy() {
+        return SystemClock.elapsedRealtime() < busyUntil;
     }
 
-    /** แตะปุ่มในแถบข้อความของรีโมท ซึ่งอยู่ติดขอบบนของคีย์บอร์ดนี้ */
-    private void tapBar(int fromRightDp) {
-        if (rootView == null || !rootView.isShown()) return;
-        int[] at = new int[2];
-        rootView.getLocationOnScreen(at);
-        TapService.tap(at[0] + rootView.getWidth() - dp(fromRightDp), at[1] - dp(BAR_UP_DP));
+    /** ตอนนี้โฟกัสอยู่ในช่องพิมพ์จริงไหม */
+    private boolean inBox() {
+        EditorInfo ei = getCurrentInputEditorInfo();
+        return getCurrentInputConnection() != null && ei != null && ei.inputType != 0;
     }
 
-    /** ส่งข้อความที่ค้างในกล่องเข้าคอม ลองซ้ำ 1 ครั้งถ้ายังไม่ไป */
-    private void sendBox() {
-        for (int i = 0; i < 2; i++) {
-            enqueue(() -> {
-                if (boxHasText()) tapBar(BTN_RIGHT_DP);
-            }, () -> boxHasText() ? SEND_WAIT_MS : 0);
+    private void keys(InputConnection ic, int code, int meta) {
+        long t = SystemClock.uptimeMillis();
+        ic.sendKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta));
+        ic.sendKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta));
+    }
+
+    private int tabMode() {
+        int m = prefs.getInt(KEY_SEND_MODE, MODE_CTRL_ENTER);
+        return m == MODE_TAB ? MODE_TAB : MODE_TAB_BACK;
+    }
+
+    /** กดปุ่มลำดับที่ n ถัดจากช่องพิมพ์ จำนวน times ครั้ง ส่งรวดเดียวเพื่อให้โฟกัสกลับมาทันก่อนคีย์บอร์ดหุบ */
+    private void pressButton(int n, int times, int mode) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        busyUntil = SystemClock.elapsedRealtime() + CHECK_MS + 700;
+        if (mode == MODE_TAB_BACK) {
+            for (int i = 0; i < n; i++) keys(ic, KeyEvent.KEYCODE_TAB, 0);
+            for (int i = 0; i < times; i++) keys(ic, KeyEvent.KEYCODE_ENTER, 0);
+            for (int i = 0; i < n; i++) {
+                keys(ic, KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON);
+            }
+        } else {
+            for (int k = 0; k < times; k++) {
+                for (int i = 0; i < n; i++) keys(ic, KeyEvent.KEYCODE_TAB, 0);
+                keys(ic, KeyEvent.KEYCODE_ENTER, 0);
+            }
         }
-        enqueue(() -> {
-            if (boxHasText()) {
+    }
+
+    /** กดปุ่มแล้วโฟกัสไม่กลับมาที่ช่องพิมพ์ = เว็บนี้ต้องใช้อีกวิธี จำไว้ใช้ครั้งหน้า */
+    private boolean lostFocus() {
+        if (inBox()) return false;
+        prefs.edit().putInt(KEY_SEND_MODE, tabMode() == MODE_TAB ? MODE_TAB_BACK : MODE_TAB).apply();
+        warning = "แตะช่อง \"ส่งข้อความ\" 1 ครั้ง แล้วพูดต่อได้เลย";
+        status(warning);
+        return true;
+    }
+
+    /** ส่งข้อความในกล่องเข้าคอม แล้วตรวจว่าไปจริงไหม ถ้าไม่ไปลองวิธีถัดไป */
+    private void sendBox() {
+        enqueue(() -> trySend(3), 0);
+    }
+
+    private void trySend(int left) {
+        if (!inBox() || !boxHasText()) return;
+        int mode = prefs.getInt(KEY_SEND_MODE, MODE_CTRL_ENTER);
+        enqueueFirst(() -> {
+            if (lostFocus() || !boxHasText()) return;
+            InputConnection ic = getCurrentInputConnection();
+            CharSequence last = ic.getTextBeforeCursor(1, 0);
+            // วิธีที่ไม่ได้ผลอาจทิ้งบรรทัดใหม่ไว้ ลบออกก่อนลองใหม่
+            if (last != null && last.toString().equals("\n")) ic.deleteSurroundingText(1, 0);
+            prefs.edit().putInt(KEY_SEND_MODE, (mode + 1) % 3).apply();
+            if (left > 1) {
+                enqueueFirst(() -> trySend(left - 1), 0);
+            } else {
                 warning = "ข้อความยังค้างในกล่อง แตะรูปเครื่องบินกระดาษ";
                 status(warning);
             }
         }, 0);
+        enqueueFirst(() -> {
+            if (mode == MODE_CTRL_ENTER) {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) keys(ic, KeyEvent.KEYCODE_ENTER, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
+            } else {
+                pressButton(1, 1, mode);
+            }
+        }, CHECK_MS);
+    }
+
+    /** กล่องว่าง ปุ่มถัดจากช่องพิมพ์คือ [⌫] แล้ว [↵] */
+    private void barKey(int n, int times) {
+        enqueue(() -> {
+            if (inBox() && !boxHasText()) pressButton(n, times, tabMode());
+        }, CHECK_MS);
+        enqueue(this::lostFocus, 0);
     }
 
     private void enterKey() {
-        enqueue(() -> {
-            if (!useTap()) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
-            else if (!boxHasText()) tapBar(BTN_RIGHT_DP);
-        }, ENTER_GAP_MS);
+        if (autoSend()) barKey(2, 1);
+        else enqueue(() -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER), ENTER_GAP_MS);
     }
 
     /** พิมพ์ข้อความ แล้วส่งเข้าคอมให้เลยถ้าเปิดโหมดส่งเอง */
     private void deliver(String text) {
         if (text.isEmpty()) return;
         commit(text);
-        if (useTap()) {
-            sendBox();
-        } else if (autoSend()) {
-            warning = "ยังส่งเองไม่ได้ แตะแถบสีส้มเพื่อเปิดตัวช่วย";
-        }
+        if (autoSend()) sendBox();
     }
 
     private void press(int backspaces) {
+        if (backspaces <= 0) return;
+        if (autoSend() && !boxHasText()) {
+            barKey(1, backspaces);   // ข้อความอยู่ในคอมแล้ว ต้องใช้ปุ่มลบของรีโมท
+            return;
+        }
         for (int i = 0; i < backspaces; i++) {
-            enqueue(() -> {
-                // กล่องว่าง = ข้อความอยู่ในคอมแล้ว ต้องกดปุ่มลบของรีโมท
-                if (useTap() && !boxHasText()) tapBar(BTN_BACKSPACE_DP);
-                else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
-            }, useTap() ? TAP_GAP_MS : KEY_GAP_MS);
+            enqueue(() -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL), KEY_GAP_MS);
         }
     }
 
@@ -429,7 +487,7 @@ public class VoiceKeyboard extends InputMethodService {
 
     /** กด Enter ตามจำนวนที่สั่ง ถ้ายังมีข้อความค้างในกล่องรีโมท จะส่งเข้าคอมให้ก่อน */
     private void pressEnter(int times) {
-        if (useTap()) sendBox();
+        if (autoSend()) sendBox();
         for (int i = 0; i < times; i++) enterKey();
         typed.clear();
     }
@@ -468,12 +526,8 @@ public class VoiceKeyboard extends InputMethodService {
                 status("ลบคำแล้ว");
                 break;
             case SEND:
-                if (useTap()) {
-                    // มีข้อความค้าง = ส่งข้อความ, ไม่มี = กด Enter
-                    enqueue(() -> tapBar(BTN_RIGHT_DP), SEND_WAIT_MS);
-                } else {
-                    enterKey();
-                }
+                if (autoSend() && boxHasText()) sendBox();
+                else enterKey();
                 typed.clear();
                 status("ส่งแล้ว");
                 break;
