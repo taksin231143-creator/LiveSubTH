@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">พูดพิมพ์</string>
+    <string name="tap_label">พูดพิมพ์ ตัวช่วยกดส่ง</string>
+    <string name="tap_desc">แตะปุ่มส่ง ปุ่ม Enter และปุ่มลบ ในแถบข้อความของ Chrome Remote Desktop ให้แทนนิ้ว เวลาพูดจบ ไม่อ่านข้อมูลบนหน้าจอ</string>
 </resources>

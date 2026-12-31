@@ -23,7 +23,7 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** หน้าตั้งค่า 3 ขั้น + ช่องทดลองพูด */
+/** หน้าตั้งค่า 4 ขั้น + ช่องทดลองพูด */
 public class MainActivity extends Activity {
 
     private static final int INK = Color.rgb(30, 41, 59);
@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private Button btnMic;
     private Button btnEnable;
     private Button btnChoose;
+    private Button btnTap;
     private boolean askedMic = false;
 
     @Override
@@ -51,13 +52,23 @@ public class MainActivity extends Activity {
         title.setTextColor(ACCENT);
         text(root, "คีย์บอร์ดไมค์ พูดแล้วพิมพ์ลงคอมที่รีโมทอยู่", 15);
 
-        heading(root, "ตั้งค่าครั้งแรก 3 ขั้น");
+        heading(root, "ตั้งค่าครั้งแรก 4 ขั้น");
         btnMic = button(root);
         btnMic.setOnClickListener(v -> askMic());
         btnEnable = button(root);
         btnEnable.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
         btnChoose = button(root);
         btnChoose.setOnClickListener(v -> imm().showInputMethodPicker());
+        btnTap = button(root);
+        btnTap.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        text(root, "ข้อ 4: ในหน้าที่เปิดขึ้นมา เลือก \"แอปที่ติดตั้ง\" > \"พูดพิมพ์ ตัวช่วยกดส่ง\" > เปิด\n"
+                + "ตัวช่วยนี้ทำได้แค่แตะปุ่มแทนนิ้ว อ่านหน้าจอไม่ได้\n\n"
+                + "ถ้าขึ้นว่า \"การตั้งค่าที่จำกัด\" ให้กดปุ่มข้างล่าง แล้วกด ⋮ มุมขวาบน "
+                + "> \"อนุญาตการตั้งค่าที่จำกัด\" จากนั้นกลับมากดข้อ 4 ใหม่", 14);
+        Button info = button(root);
+        info.setText("เปิดหน้าข้อมูลแอป (ใช้เมื่อเปิดข้อ 4 ไม่ได้)");
+        info.setOnClickListener(v -> startActivity(new Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
 
         heading(root, "ลองพูดที่นี่ก่อน");
         EditText test = new EditText(this);
@@ -78,7 +89,7 @@ public class MainActivity extends Activity {
         text(root, "• \"Enter\" = กด Enter (พูดต่อท้ายประโยคก็ได้ เช่น \"สวัสดีครับ Enter\")\n"
                 + "• \"ลบ\" = ลบคำล่าสุด (พูด \"ลบ ลบ\" = ลบ 2 คำ)\n"
                 + "• \"ลบทั้งหมด\" = ลบทุกอย่างที่พูดไปตั้งแต่ Enter ครั้งก่อน\n"
-                + "• \"ส่ง\" = กด Enter ครั้งเดียวเสมอ", 15);
+                + "• \"ส่ง\" = ส่งข้อความที่ค้างในกล่อง ถ้าไม่มีจะกด Enter", 15);
 
         heading(root, "Chrome Remote Desktop");
         text(root, "1. คลิกเมาส์ตรงที่อยากพิมพ์ในจอคอม\n"
@@ -95,7 +106,18 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean(VoiceKeyboard.KEY_AUTO_SEND, on).apply());
         root.addView(sw);
         text(root, "มีผลเฉพาะในแอปรีโมทและเบราว์เซอร์ ไม่มีผลกับ LINE หรือแอปอื่น "
-                + "ถ้าใช้พิมพ์ในเว็บทั่วไป ให้ปิดก่อน ไม่งั้นจะกด Enter ให้ทุกประโยค", 13);
+                + "ถ้าใช้พิมพ์ในเว็บทั่วไป ให้ปิดก่อน ไม่งั้นจะไปแตะปุ่มที่อยู่เหนือคีย์บอร์ดด้านขวา", 13);
+
+        Switch mute = new Switch(this);
+        mute.setText("ปิดเสียงตึ๊ดตอนฟัง");
+        mute.setTextColor(INK);
+        mute.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        mute.setMinHeight(dp(48));
+        mute.setChecked(prefs.getBoolean(VoiceKeyboard.KEY_MUTE_BEEP, true));
+        mute.setOnCheckedChangeListener((v, on) ->
+                prefs.edit().putBoolean(VoiceKeyboard.KEY_MUTE_BEEP, on).apply());
+        root.addView(mute);
+        text(root, "ระหว่างเปิดไมค์ เสียงเพลง/วิดีโอในมือถือจะเงียบไปด้วย ปิดไมค์แล้วเสียงกลับมาเอง", 13);
 
         setContentView(scroll);
     }
@@ -138,6 +160,9 @@ public class MainActivity extends Activity {
         step(btnMic, "1. อนุญาตไมโครโฟน", micOk());
         step(btnEnable, "2. เปิดใช้คีย์บอร์ด \"พูดพิมพ์\"", enabled);
         step(btnChoose, "3. เลือกคีย์บอร์ด \"พูดพิมพ์\"", chosen);
+        String acc = Settings.Secure.getString(getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        step(btnTap, "4. เปิดตัวช่วยกดส่ง", acc != null && acc.contains(getPackageName() + "/"));
     }
 
     private void step(Button b, String label, boolean done) {
