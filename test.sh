@@ -19,10 +19,10 @@ adb logcat -c; adb shell am start -n com.google.chromeremotedesktop/com.mock.Mai
 adb shell input tap 400 2200; sleep 4; vis; shot $1_0
 mic 2; echo "mic on"; mute
 for w in หนึ่ง สอง สาม สี่ ห้า; do say $w 5; fix; done; shot $1_1
-say 'ลบ'; fix; say 'ลบ'; fix; say 'ลบ'; fix
+say 'ลบ' 6; fix; say 'ลบ' 6; fix; say 'ลบ' 6; fix
 say 'ครับ enter' 6; fix
 say 'บรรทัดสอง'; fix
-say 'ลบทั้งหมด' 5; fix
+say 'ลบทั้งหมด' 9; fix
 say 'enter'; fix
 say 'ส่ง'; fix
 adb shell 'for i in 1 2 3; do am broadcast -a com.bas.voicekey.TEST -p com.bas.voicekey --es say "รัว$i" >/dev/null; done'; sleep 7; echo burst; st; vis
